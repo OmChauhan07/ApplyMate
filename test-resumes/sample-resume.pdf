@@ -1,0 +1,62 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R /Annots [6 0 R] >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 1209 >>
+stream
+BT
+/F1 11 Tf
+50 750 Td
+14 TL
+(Jordan Lee) Tj
+T* (Bengaluru, India | jordan.lee@example.com | +91 98765 43210) Tj
+T* (linkedin.com/in/jordan-lee | github.com/jordanlee | https://jordanlee.dev) Tj
+T* (EDUCATION) Tj
+T* (National Institute of Technology Karnataka) Tj
+T* (B.Tech in Computer Science and Engineering | 2021 - 2025 | CGPA: 8.9/10) Tj
+T* (TECHNICAL SKILLS) Tj
+T* (Languages: JavaScript, TypeScript, Python, SQL, C++) Tj
+T* (Frameworks: React, Next.js, Node.js, Express) Tj
+T* (Libraries: Redux, Pandas, NumPy) Tj
+T* (Databases: PostgreSQL, MongoDB, Redis) Tj
+T* (Tools: Git, Docker, AWS, Vite) Tj
+T* (WORK EXPERIENCE) Tj
+T* (Software Engineering Intern | CloudSpark Labs | May 2024 - Aug 2024) Tj
+T* (- Built reusable dashboard components using React and TypeScript) Tj
+T* (- Reduced API response latency by 35% through Redis caching) Tj
+T* (PROJECTS) Tj
+T* (ApplyMate | React, JavaScript, Vite | https://github.com/jordanlee/applymate) Tj
+T* (Chrome extension that extracts job form metadata directly from the DOM.) Tj
+T* (- Implemented Manifest V3 content script communication and local storage) Tj
+T* (CERTIFICATIONS) Tj
+T* (AWS Certified Cloud Practitioner | Amazon Web Services | Mar 2024) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Link /Rect [50 700 200 720] /Border [0 0 0] /A << /S /URI /URI (https://linkedin.com/in/jordan-lee) >> >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000257 00000 n 
+0000000327 00000 n 
+0000001588 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1735
+%%EOF
