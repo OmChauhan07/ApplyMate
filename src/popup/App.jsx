@@ -27,9 +27,9 @@ function isRestrictedUrl(url) {
  * Send a message to the active tab's content script.
  * If the tab was open before the extension loaded, inject content.js once and retry.
  */
-async function requestFormExtraction(tabId) {
+async function sendToContentScript(tabId, payload) {
   try {
-    return await chrome.tabs.sendMessage(tabId, { type: 'EXTRACT_FIELDS' });
+    return await chrome.tabs.sendMessage(tabId, payload);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const missingReceiver =
@@ -45,7 +45,7 @@ async function requestFormExtraction(tabId) {
       files: ['content.js'],
     });
 
-    return await chrome.tabs.sendMessage(tabId, { type: 'EXTRACT_FIELDS' });
+    return await chrome.tabs.sendMessage(tabId, payload);
   }
 }
 
@@ -75,12 +75,14 @@ export default function App() {
   const [savedProfile, setSavedProfile] = useState(() => createEmptyProfile());
   const [storageType, setStorageType] = useState('chrome.storage.local');
 
-  // Existing Phase 1 Form Scanner state
+  // Form Scanner & Autofill state
   const [status, setStatus] = useState('idle'); // idle | loading | success | error
   const [statusMessage, setStatusMessage] = useState(
-    'Click Auto Fill to inspect form fields on the active tab.',
+    'Click Auto Fill to populate matching fields, or Inspect to preview first.',
   );
   const [scanResult, setScanResult] = useState(null);
+  const [overwriteExisting, setOverwriteExisting] = useState(false);
+  const [hasHighlights, setHasHighlights] = useState(false);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -164,34 +166,54 @@ export default function App() {
     }
   }
 
-  async function handleAutoFillClick() {
+  async function getValidActiveTab() {
+    if (typeof chrome === 'undefined' || !chrome.tabs) {
+      setStatus('error');
+      setStatusMessage('Chrome extension APIs are unavailable in this preview.');
+      return null;
+    }
+
+    const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+
+    if (!activeTab || typeof activeTab.id !== 'number') {
+      setStatus('error');
+      setStatusMessage('Could not find an active browser tab.');
+      return null;
+    }
+
+    if (isRestrictedUrl(activeTab.url)) {
+      setStatus('error');
+      setStatusMessage(
+        'Browser internal pages cannot be inspected. Open a regular webpage or local HTML form.',
+      );
+      return null;
+    }
+
+    return activeTab;
+  }
+
+  function handleTabError(error) {
+    const message = error instanceof Error ? error.message : 'Unexpected communication error.';
+    setStatus('error');
+    setStatusMessage(
+      message.includes('file://') || message.includes('Cannot access')
+        ? 'Access denied on this page. For local HTML files, enable "Allow access to file URLs" in chrome://extensions.'
+        : message,
+    );
+  }
+
+  async function handleInspectClick() {
     setStatus('loading');
-    setStatusMessage('Communicating with content script...');
+    setStatusMessage('Extracting and classifying form fields...');
 
     try {
-      if (typeof chrome === 'undefined' || !chrome.tabs) {
-        setStatus('error');
-        setStatusMessage('Chrome extension APIs are unavailable in this preview.');
-        return;
-      }
+      const activeTab = await getValidActiveTab();
+      if (!activeTab) return;
 
-      const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-
-      if (!activeTab || typeof activeTab.id !== 'number') {
-        setStatus('error');
-        setStatusMessage('Could not find an active browser tab.');
-        return;
-      }
-
-      if (isRestrictedUrl(activeTab.url)) {
-        setStatus('error');
-        setStatusMessage(
-          'Browser internal pages cannot be inspected. Open a regular webpage or local HTML form.',
-        );
-        return;
-      }
-
-      const response = await requestFormExtraction(activeTab.id);
+      const response = await sendToContentScript(activeTab.id, {
+        type: 'EXTRACT_FIELDS',
+        profile: savedProfile,
+      });
 
       if (!response || !response.ok) {
         setStatus('error');
@@ -201,24 +223,72 @@ export default function App() {
 
       setScanResult(response.data);
       setStatus('success');
+      const readyCount = response.data.fields.filter((f) => f.statusHint === 'ready').length;
       setStatusMessage(
-        `Scanned ${response.data.fieldCount} form field${response.data.fieldCount === 1 ? '' : 's'} (${response.data.requiredCount} required).`,
+        `Inspected ${response.data.fieldCount} field${response.data.fieldCount === 1 ? '' : 's'} (${response.data.requiredCount} required, ${readyCount} ready to fill).`,
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unexpected communication error.';
-      setStatus('error');
+      handleTabError(error);
+    }
+  }
+
+  async function handleAutoFillClick() {
+    setStatus('loading');
+    setStatusMessage('Classifying and filling matching form fields...');
+
+    try {
+      const activeTab = await getValidActiveTab();
+      if (!activeTab) return;
+
+      const response = await sendToContentScript(activeTab.id, {
+        type: 'AUTOFILL_FIELDS',
+        profile: savedProfile,
+        overwriteExisting,
+        highlightFields: true,
+      });
+
+      if (!response || !response.ok) {
+        setStatus('error');
+        setStatusMessage(response?.error || 'Autofill did not complete.');
+        return;
+      }
+
+      setScanResult(response.data);
+      setHasHighlights(true);
+      const s = response.data.summary;
+      setStatus('success');
       setStatusMessage(
-        message.includes('file://') || message.includes('Cannot access')
-          ? 'Access denied on this page. For local HTML files, enable "Allow access to file URLs" in chrome://extensions.'
-          : message,
+        `Filled ${s.filledCount} field${s.filledCount === 1 ? '' : 's'}` +
+          (s.missingRequiredCount ? ` • ${s.missingRequiredCount} required missing` : '') +
+          (s.skippedExistingCount ? ` • ${s.skippedExistingCount} existing kept` : '') +
+          (s.manualCount ? ` • ${s.manualCount} manual` : '') +
+          '.',
       );
+    } catch (error) {
+      handleTabError(error);
+    }
+  }
+
+  async function handleClearHighlights() {
+    try {
+      const activeTab = await getValidActiveTab();
+      if (!activeTab) return;
+      await sendToContentScript(activeTab.id, { type: 'CLEAR_HIGHLIGHTS' });
+      setHasHighlights(false);
+      setStatus('idle');
+      setStatusMessage('Removed review highlights from the page.');
+    } catch (error) {
+      handleTabError(error);
     }
   }
 
   function handleClear() {
+    if (hasHighlights) {
+      handleClearHighlights();
+    }
     setScanResult(null);
     setStatus('idle');
-    setStatusMessage('Click Auto Fill to inspect form fields on the active tab.');
+    setStatusMessage('Click Auto Fill to populate matching fields, or Inspect to preview first.');
   }
 
   return (
@@ -298,25 +368,53 @@ export default function App() {
                 onClick={handleAutoFillClick}
                 disabled={status === 'loading'}
               >
-                {status === 'loading' ? 'Inspecting...' : 'Auto Fill'}
+                {status === 'loading' ? 'Working...' : 'Auto Fill'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleInspectClick}
+                disabled={status === 'loading'}
+              >
+                Inspect
               </button>
               {scanResult && (
-                <button type="button" className="btn btn-secondary" onClick={handleClear}>
+                <button type="button" className="btn btn-secondary btn-small" onClick={handleClear}>
                   Clear
                 </button>
               )}
             </div>
 
+            <div className="scanner-options-row">
+              <label className="checkbox-option">
+                <input
+                  type="checkbox"
+                  checked={overwriteExisting}
+                  onChange={(e) => setOverwriteExisting(e.target.checked)}
+                />
+                <span>Overwrite existing field values</span>
+              </label>
+              {hasHighlights && (
+                <button
+                  type="button"
+                  className="link-btn-muted"
+                  onClick={handleClearHighlights}
+                >
+                  Clear Highlights
+                </button>
+              )}
+            </div>
+
             <p className="phase-note">
-              Form Scanner inspects DOM form metadata only. Use Profile or Resume Extractor to store
-              your details locally. Applications are never auto-submitted.
+              Review filled and highlighted fields before submitting. ApplyMate never auto-submits
+              applications.
             </p>
 
             {scanResult && (
               <section className="results" aria-label="Extracted form fields">
                 <div className="results-header">
                   <div className="results-title-group">
-                    <h2 className="results-title">Detected Form Fields</h2>
+                    <h2 className="results-title">Form Review</h2>
                     <p className="results-page" title={scanResult.pageUrl}>
                       {scanResult.pageTitle}
                     </p>
@@ -328,6 +426,55 @@ export default function App() {
                     </span>
                   </div>
                 </div>
+
+                {scanResult.summary && (
+                  <div className="review-summary-grid">
+                    <span className="summary-pill badge-filled">
+                      {scanResult.summary.filledCount} filled
+                    </span>
+                    {scanResult.summary.missingRequiredCount > 0 && (
+                      <span className="summary-pill badge-required">
+                        {scanResult.summary.missingRequiredCount} missing req.
+                      </span>
+                    )}
+                    {scanResult.summary.skippedExistingCount > 0 && (
+                      <span className="summary-pill summary-pill-warn">
+                        {scanResult.summary.skippedExistingCount} kept existing
+                      </span>
+                    )}
+                    {scanResult.summary.manualCount > 0 && (
+                      <span className="summary-pill summary-pill-warn">
+                        {scanResult.summary.manualCount} manual
+                      </span>
+                    )}
+                    {scanResult.summary.unmatchedCount > 0 && (
+                      <span className="summary-pill">
+                        {scanResult.summary.unmatchedCount} unmatched
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {(scanResult.shadowDomCount > 0 ||
+                  scanResult.sameOriginIframeCount > 0 ||
+                  scanResult.inaccessibleIframeCount > 0) && (
+                  <p className="hint-text">
+                    Detected contexts:{' '}
+                    {[
+                      scanResult.shadowDomCount > 0
+                        ? `${scanResult.shadowDomCount} Shadow DOM field${scanResult.shadowDomCount === 1 ? '' : 's'}`
+                        : null,
+                      scanResult.sameOriginIframeCount > 0
+                        ? `${scanResult.sameOriginIframeCount} same-origin iframe${scanResult.sameOriginIframeCount === 1 ? '' : 's'}`
+                        : null,
+                      scanResult.inaccessibleIframeCount > 0
+                        ? `${scanResult.inaccessibleIframeCount} cross-origin iframe${scanResult.inaccessibleIframeCount === 1 ? '' : 's'} (blocked by browser security)`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' • ')}
+                  </p>
+                )}
 
                 <FieldList fields={scanResult.fields} />
               </section>

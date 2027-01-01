@@ -431,6 +431,80 @@ body {
   color: var(--text-muted);
 }
 
+.badge-filled {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border: 1px solid var(--success-border);
+}
+
+.badge-warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border: 1px solid var(--warn-border);
+}
+
+.badge-confidence {
+  background: var(--pill-bg);
+  color: var(--pill-text);
+  font-size: 9.5px;
+}
+
+.scanner-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.checkbox-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.link-btn-muted {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary-text-strong);
+  cursor: pointer;
+}
+
+.link-btn-muted:hover {
+  text-decoration: underline;
+}
+
+.review-summary-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.field-mapping-row {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.field-mapping-target strong {
+  color: var(--primary-text-strong);
+}
+
+.field-note {
+  margin: 3px 0 0;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
 .field-meta {
   margin-top: 5px;
   display: flex;
