@@ -17,6 +17,14 @@ const MIN_TEXT_LENGTH = 20;
 const LINE_Y_TOLERANCE = 3;
 
 /**
+ * Normalize common Private-Use-Area / symbol bullet glyphs emitted by Word,
+ * Google Docs, Canva, and LaTeX PDFs into a standard bullet marker.
+ */
+function normalizeBulletGlyphs(text) {
+  return String(text || '').replace(/^[\uf0b7\uf0a7\uf0d8\uf076\uf0fc\u2023\u2043\u25e6\u25aa\u25cf]/, '•');
+}
+
+/**
  * Reconstruct readable lines from PDF.js text items by grouping on Y coordinate
  * and sorting left-to-right within each line.
  */
@@ -25,7 +33,7 @@ function reconstructPageLines(items) {
 
   for (const item of items) {
     if (!item || typeof item.str !== 'string') continue;
-    const text = item.str;
+    const text = normalizeBulletGlyphs(item.str);
     if (!text.trim() && !item.hasEOL) continue;
 
     const x = Array.isArray(item.transform) ? item.transform[4] : 0;
@@ -63,7 +71,8 @@ function reconstructPageLines(items) {
         prevEndX = seg.x + (seg.width || 0);
       }
 
-      return line.replace(/\s+/g, ' ').trim();
+      // Ensure a space immediately follows a leading bullet marker.
+      return line.replace(/^([•●▪◦‣])(?=\S)/, '$1 ').replace(/\s+/g, ' ').trim();
     })
     .filter(Boolean);
 
