@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Header from './components/Header.jsx';
 import FieldList from './components/FieldList.jsx';
 import ProfileForm from './components/ProfileForm.jsx';
@@ -49,8 +49,27 @@ async function requestFormExtraction(tabId) {
   }
 }
 
+const THEME_STORAGE_KEY = 'applymate_theme';
+
+function getInitialTheme() {
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    // Ignore storage access errors.
+  }
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+    return 'dark';
+  }
+  return 'light';
+}
+
 export default function App() {
+  const quickFileInputRef = useRef(null);
+  const [theme, setTheme] = useState(getInitialTheme);
   const [activeTabView, setActiveTabView] = useState('scanner'); // scanner | profile | extractor
+  const [isQuickDragging, setIsQuickDragging] = useState(false);
+  const [pendingResumeFile, setPendingResumeFile] = useState(null);
 
   // Shared profile state backed by chrome.storage.local
   const [savedProfile, setSavedProfile] = useState(() => createEmptyProfile());
@@ -64,7 +83,31 @@ export default function App() {
   const [scanResult, setScanResult] = useState(null);
 
   useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage access errors.
+    }
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      chrome.storage.local.set({ [THEME_STORAGE_KEY]: theme }).catch(() => {});
+    }
+  }, [theme]);
+
+  useEffect(() => {
     let mounted = true;
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      chrome.storage.local
+        .get(THEME_STORAGE_KEY)
+        .then((result) => {
+          if (!mounted) return;
+          const stored = result[THEME_STORAGE_KEY];
+          if (stored === 'dark' || stored === 'light') {
+            setTheme(stored);
+          }
+        })
+        .catch(() => {});
+    }
     loadProfile()
       .then((result) => {
         if (!mounted) return;
@@ -78,6 +121,41 @@ export default function App() {
       mounted = false;
     };
   }, []);
+
+  function handleToggleTheme() {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }
+
+  function queueResumeForExtraction(file) {
+    if (!file) return;
+    setPendingResumeFile({ file, id: `${Date.now()}-${Math.random()}` });
+    setActiveTabView('extractor');
+    if (quickFileInputRef.current) {
+      quickFileInputRef.current.value = '';
+    }
+  }
+
+  function handleQuickFileChange(event) {
+    const file = event.target.files?.[0];
+    if (file) queueResumeForExtraction(file);
+  }
+
+  function handleQuickDragOver(event) {
+    event.preventDefault();
+    setIsQuickDragging(true);
+  }
+
+  function handleQuickDragLeave(event) {
+    event.preventDefault();
+    setIsQuickDragging(false);
+  }
+
+  function handleQuickDrop(event) {
+    event.preventDefault();
+    setIsQuickDragging(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file) queueResumeForExtraction(file);
+  }
 
   function handleProfileSaved(updatedProfile, nextStorageType) {
     setSavedProfile(updatedProfile);
@@ -145,7 +223,38 @@ export default function App() {
 
   return (
     <div className="popup">
-      <Header />
+      <Header theme={theme} onToggleTheme={handleToggleTheme} />
+
+      {activeTabView !== 'extractor' && (
+        <section
+          className={`quick-resume-bar ${isQuickDragging ? 'quick-resume-bar-dragging' : ''}`}
+          aria-label="Quick resume upload"
+          onDragOver={handleQuickDragOver}
+          onDragLeave={handleQuickDragLeave}
+          onDrop={handleQuickDrop}
+        >
+          <input
+            ref={quickFileInputRef}
+            type="file"
+            className="dropzone-input"
+            accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            onChange={handleQuickFileChange}
+          />
+          <div className="quick-resume-text">
+            <p className="quick-resume-title">Resume Extractor</p>
+            <p className="quick-resume-sub">
+              Drop or upload a PDF/DOCX to auto-extract profile details locally.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="quick-resume-btn"
+            onClick={() => quickFileInputRef.current?.click()}
+          >
+            Upload Resume
+          </button>
+        </section>
+      )}
 
       <nav className="tab-nav" aria-label="ApplyMate sections">
         <button
@@ -239,6 +348,8 @@ export default function App() {
             savedProfile={savedProfile}
             storageType={storageType}
             onProfileSaved={handleProfileSaved}
+            incomingFile={pendingResumeFile}
+            onIncomingFileHandled={() => setPendingResumeFile(null)}
           />
         )}
       </main>

@@ -3,7 +3,9 @@ import React from 'react';
 /**
  * Top branding header for the ApplyMate popup.
  */
-export default function Header() {
+export default function Header({ theme, onToggleTheme }) {
+  const isDark = theme === 'dark';
+
   return (
     <header className="header">
       <div className="brand">
@@ -15,7 +17,18 @@ export default function Header() {
           <p className="brand-subtitle">Smart Job Application Assistant</p>
         </div>
       </div>
-      <span className="phase-badge">Local MV3</span>
+      <div className="header-actions">
+        <span className="phase-badge">Local MV3</span>
+        <button
+          type="button"
+          className="theme-toggle"
+          onClick={onToggleTheme}
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          {isDark ? 'Light' : 'Dark'}
+        </button>
+      </div>
     </header>
   );
 }
