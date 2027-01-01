@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { parseResumeFile } from '../../extractor/resume-parser.js';
 import {
   compareProfiles,
@@ -18,7 +18,13 @@ function formatFileSize(bytes) {
  * Resume Extractor tab: upload PDF/DOCX locally, review & edit extracted info,
  * resolve conflicts against the saved profile, and save approved updates.
  */
-export default function ResumeExtractor({ savedProfile, storageType, onProfileSaved }) {
+export default function ResumeExtractor({
+  savedProfile,
+  storageType,
+  onProfileSaved,
+  incomingFile,
+  onIncomingFileHandled,
+}) {
   const fileInputRef = useRef(null);
 
   const [isDragging, setIsDragging] = useState(false);
@@ -30,6 +36,7 @@ export default function ResumeExtractor({ savedProfile, storageType, onProfileSa
   );
   const [progress, setProgress] = useState({ percent: 0, stage: '' });
   const [extractedDraft, setExtractedDraft] = useState(null);
+  const [validation, setValidation] = useState(null);
   const [selectedKeys, setSelectedKeys] = useState(new Set());
 
   const diff = useMemo(() => {
@@ -37,12 +44,21 @@ export default function ResumeExtractor({ savedProfile, storageType, onProfileSa
     return compareProfiles(savedProfile, extractedDraft);
   }, [savedProfile, extractedDraft]);
 
+  useEffect(() => {
+    if (!incomingFile?.file) return;
+    const fileToProcess = incomingFile.file;
+    onIncomingFileHandled?.();
+    processFile(fileToProcess);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incomingFile?.id]);
+
   async function processFile(file) {
     if (!file) return;
 
     setSelectedFile(file);
     setFileMeta(null);
     setExtractedDraft(null);
+    setValidation(null);
     setSelectedKeys(new Set());
     setStatus('processing');
     setProgress({ percent: 5, stage: 'Validating file...' });
@@ -59,6 +75,7 @@ export default function ResumeExtractor({ savedProfile, storageType, onProfileSa
       const defaultSelected = new Set(initialDiff.newFields.map((item) => item.key));
 
       setExtractedDraft(result.profile);
+      setValidation(result.validation || null);
       setSelectedKeys(defaultSelected);
       setFileMeta({
         fileType: result.fileType.toUpperCase(),
@@ -112,6 +129,7 @@ export default function ResumeExtractor({ savedProfile, storageType, onProfileSa
     setSelectedFile(null);
     setFileMeta(null);
     setExtractedDraft(null);
+    setValidation(null);
     setSelectedKeys(new Set());
     setProgress({ percent: 0, stage: '' });
     setStatus('idle');
@@ -271,6 +289,33 @@ export default function ResumeExtractor({ savedProfile, storageType, onProfileSa
 
       {extractedDraft && (
         <>
+          {validation && (
+            <section className="merge-panel" aria-label="Extraction validation summary">
+              <div className="module-header-row">
+                <h3 className="merge-title">Validation Summary</h3>
+                <div className="summary-pills">
+                  <span className="merge-tag merge-tag-new">
+                    {validation.confirmedFields.length} confirmed
+                  </span>
+                  {validation.uncertainFields.length > 0 && (
+                    <span className="merge-tag merge-tag-conflict">
+                      {validation.uncertainFields.length} to verify
+                    </span>
+                  )}
+                </div>
+              </div>
+              {validation.uncertainFields.length > 0 && (
+                <ul className="hint-text" style={{ margin: 0, paddingLeft: '16px' }}>
+                  {validation.uncertainFields.map((item, idx) => (
+                    <li key={`${item.field}-${idx}`}>
+                      <strong>{item.field}:</strong> {item.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
           <div className="module-header-row">
             <h3 className="merge-title">Review &amp; Edit Extracted Details</h3>
           </div>

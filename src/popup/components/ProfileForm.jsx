@@ -148,27 +148,33 @@ export function ProfileFieldsEditor({ profile, onChange, defaultOpenAll = false 
               />
               <input
                 className="text-input"
-                placeholder="Branch / Major"
-                value={edu.branch}
-                onChange={(e) => updateArrayItem('education', index, 'branch', e.target.value)}
+                placeholder="Specialization"
+                value={edu.specialization}
+                onChange={(e) =>
+                  updateArrayItem('education', index, 'specialization', e.target.value)
+                }
               />
             </div>
             <div className="input-row-2">
               <input
                 className="text-input"
-                placeholder="Graduation year"
-                value={edu.graduationYear}
-                onChange={(e) =>
-                  updateArrayItem('education', index, 'graduationYear', e.target.value)
-                }
+                placeholder="Start year"
+                value={edu.startYear}
+                onChange={(e) => updateArrayItem('education', index, 'startYear', e.target.value)}
               />
               <input
                 className="text-input"
-                placeholder="CGPA / %"
-                value={edu.score}
-                onChange={(e) => updateArrayItem('education', index, 'score', e.target.value)}
+                placeholder="End year"
+                value={edu.endYear}
+                onChange={(e) => updateArrayItem('education', index, 'endYear', e.target.value)}
               />
             </div>
+            <input
+              className="text-input"
+              placeholder="CGPA / Percentage (e.g., 8.5/10)"
+              value={edu.cgpa}
+              onChange={(e) => updateArrayItem('education', index, 'cgpa', e.target.value)}
+            />
           </div>
         ))}
         <button
@@ -176,11 +182,12 @@ export function ProfileFieldsEditor({ profile, onChange, defaultOpenAll = false 
           className="btn-add-entry"
           onClick={() =>
             addArrayItem('education', {
-              institution: '',
               degree: '',
-              branch: '',
-              graduationYear: '',
-              score: '',
+              specialization: '',
+              institution: '',
+              startYear: '',
+              endYear: '',
+              cgpa: '',
             })
           }
         >
@@ -231,8 +238,8 @@ export function ProfileFieldsEditor({ profile, onChange, defaultOpenAll = false 
               <input
                 className="text-input"
                 placeholder="Job title"
-                value={exp.title}
-                onChange={(e) => updateArrayItem('workExperience', index, 'title', e.target.value)}
+                value={exp.jobTitle}
+                onChange={(e) => updateArrayItem('workExperience', index, 'jobTitle', e.target.value)}
               />
               <input
                 className="text-input"
@@ -241,12 +248,38 @@ export function ProfileFieldsEditor({ profile, onChange, defaultOpenAll = false 
                 onChange={(e) => updateArrayItem('workExperience', index, 'company', e.target.value)}
               />
             </div>
-            <input
-              className="text-input"
-              placeholder="Duration (e.g., Jan 2023 – Present)"
-              value={exp.duration}
-              onChange={(e) => updateArrayItem('workExperience', index, 'duration', e.target.value)}
-            />
+            <div className="input-row-2">
+              <input
+                className="text-input"
+                placeholder="Type (e.g., Internship)"
+                value={exp.employmentType}
+                onChange={(e) =>
+                  updateArrayItem('workExperience', index, 'employmentType', e.target.value)
+                }
+              />
+              <input
+                className="text-input"
+                placeholder="Location (e.g., Remote)"
+                value={exp.location}
+                onChange={(e) => updateArrayItem('workExperience', index, 'location', e.target.value)}
+              />
+            </div>
+            <div className="input-row-2">
+              <input
+                className="text-input"
+                placeholder="Start date (e.g., May 2025)"
+                value={exp.startDate}
+                onChange={(e) =>
+                  updateArrayItem('workExperience', index, 'startDate', e.target.value)
+                }
+              />
+              <input
+                className="text-input"
+                placeholder="End date (e.g., June 2025)"
+                value={exp.endDate}
+                onChange={(e) => updateArrayItem('workExperience', index, 'endDate', e.target.value)}
+              />
+            </div>
             <textarea
               className="text-area"
               placeholder="Responsibilities (one per line)"
@@ -270,9 +303,12 @@ export function ProfileFieldsEditor({ profile, onChange, defaultOpenAll = false 
           className="btn-add-entry"
           onClick={() =>
             addArrayItem('workExperience', {
+              jobTitle: '',
               company: '',
-              title: '',
-              duration: '',
+              employmentType: '',
+              location: '',
+              startDate: '',
+              endDate: '',
               responsibilities: [],
               achievements: [],
             })
@@ -302,8 +338,8 @@ export function ProfileFieldsEditor({ profile, onChange, defaultOpenAll = false 
             <input
               className="text-input"
               placeholder="Project name"
-              value={proj.name}
-              onChange={(e) => updateArrayItem('projects', index, 'name', e.target.value)}
+              value={proj.projectName}
+              onChange={(e) => updateArrayItem('projects', index, 'projectName', e.target.value)}
             />
             <textarea
               className="text-area"
@@ -323,8 +359,8 @@ export function ProfileFieldsEditor({ profile, onChange, defaultOpenAll = false 
               className="text-input"
               type="url"
               placeholder="Project URL"
-              value={proj.url}
-              onChange={(e) => updateArrayItem('projects', index, 'url', e.target.value)}
+              value={proj.projectUrl}
+              onChange={(e) => updateArrayItem('projects', index, 'projectUrl', e.target.value)}
             />
             <textarea
               className="text-area"
@@ -341,11 +377,11 @@ export function ProfileFieldsEditor({ profile, onChange, defaultOpenAll = false 
           className="btn-add-entry"
           onClick={() =>
             addArrayItem('projects', {
-              name: '',
+              projectName: '',
               description: '',
               technologies: [],
-              url: '',
               contributions: [],
+              projectUrl: '',
             })
           }
         >
@@ -373,21 +409,27 @@ export function ProfileFieldsEditor({ profile, onChange, defaultOpenAll = false 
             <input
               className="text-input"
               placeholder="Certification name"
-              value={cert.name}
-              onChange={(e) => updateArrayItem('certifications', index, 'name', e.target.value)}
+              value={cert.certificationName}
+              onChange={(e) =>
+                updateArrayItem('certifications', index, 'certificationName', e.target.value)
+              }
             />
             <div className="input-row-2">
               <input
                 className="text-input"
                 placeholder="Issuing organization"
-                value={cert.issuer}
-                onChange={(e) => updateArrayItem('certifications', index, 'issuer', e.target.value)}
+                value={cert.issuingOrganization}
+                onChange={(e) =>
+                  updateArrayItem('certifications', index, 'issuingOrganization', e.target.value)
+                }
               />
               <input
                 className="text-input"
                 placeholder="Completion date"
-                value={cert.date}
-                onChange={(e) => updateArrayItem('certifications', index, 'date', e.target.value)}
+                value={cert.completionDate}
+                onChange={(e) =>
+                  updateArrayItem('certifications', index, 'completionDate', e.target.value)
+                }
               />
             </div>
           </div>
@@ -397,9 +439,9 @@ export function ProfileFieldsEditor({ profile, onChange, defaultOpenAll = false 
           className="btn-add-entry"
           onClick={() =>
             addArrayItem('certifications', {
-              name: '',
-              issuer: '',
-              date: '',
+              certificationName: '',
+              issuingOrganization: '',
+              completionDate: '',
             })
           }
         >
