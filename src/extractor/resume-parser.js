@@ -1,14 +1,21 @@
 /**
- * Resume Parser Orchestrator
+ * Resume Parser Orchestrator (5-stage local pipeline)
  *
- * Validates uploaded files, dispatches to the PDF or DOCX parser,
- * runs structured information extraction, and reports progress.
- * All processing runs locally inside the extension.
+ * 1. Document parsing       (pdf-parser.js / docx-parser.js)
+ * 2. Section detection      (section-detector.js)
+ * 3. Information extraction (information-extractor.js + skill-dictionary.js)
+ * 4. Data normalization     (normalizer.js)
+ * 5. Validation             (validator.js)
+ *
+ * All processing runs locally inside the extension. Never logs resume data.
  */
 
 import { parsePdfBuffer } from './pdf-parser.js';
 import { parseDocxBuffer } from './docx-parser.js';
-import { extractResumeInformation } from './information-extractor.js';
+import { detectSections } from './section-detector.js';
+import { extractStructuredData } from './information-extractor.js';
+import { normalizeExtractedProfile } from './normalizer.js';
+import { validateExtractedProfile } from './validator.js';
 
 export const SUPPORTED_EXTENSIONS = ['.pdf', '.docx'];
 export const MAX_RESUME_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -59,18 +66,36 @@ export function validateResumeFile(file) {
 }
 
 /**
- * Parse a File object locally and return structured resume data.
+ * Run Stages 2–5 directly on raw document text and optional embedded links.
+ * Reused by both file parsing and automated verification tests.
  *
- * @param {File} file
+ * @param {string} rawText
+ * @param {string[]} [embeddedLinks]
  * @param {(progress: { percent: number, stage: string }) => void} [onProgress]
- * @returns {Promise<{
- *   fileName: string,
- *   fileType: 'pdf' | 'docx',
- *   fileSize: number,
- *   pageCount: number | null,
- *   profile: object,
- *   stats: { extractedFieldCount: number, linkCount: number }
- * }>}
+ * @returns {{ profile: object, validation: object, detectedHeadings: object[] }}
+ */
+export function runExtractionPipeline(rawText, embeddedLinks = [], onProgress) {
+  onProgress?.({ percent: 72, stage: 'Detecting resume sections...' });
+  const sectionedDoc = detectSections(rawText);
+
+  onProgress?.({ percent: 82, stage: 'Extracting structured information...' });
+  const { rawProfile, meta } = extractStructuredData(sectionedDoc, embeddedLinks);
+
+  onProgress?.({ percent: 90, stage: 'Normalizing extracted fields...' });
+  const profile = normalizeExtractedProfile(rawProfile);
+
+  onProgress?.({ percent: 96, stage: 'Validating extracted profile...' });
+  const validation = validateExtractedProfile(profile, meta);
+
+  return {
+    profile,
+    validation,
+    detectedHeadings: sectionedDoc.detectedHeadings,
+  };
+}
+
+/**
+ * Parse a File object locally through all 5 stages and return structured data.
  */
 export async function parseResumeFile(file, onProgress) {
   const fileType = validateResumeFile(file);
@@ -78,14 +103,18 @@ export async function parseResumeFile(file, onProgress) {
 
   const arrayBuffer = await file.arrayBuffer();
 
+  // Stage 1: Document parsing
   const parsedDoc =
     fileType === 'pdf'
       ? await parsePdfBuffer(arrayBuffer, onProgress)
       : await parseDocxBuffer(arrayBuffer, onProgress);
 
-  onProgress?.({ percent: 80, stage: 'Extracting structured resume information...' });
-
-  const profile = extractResumeInformation(parsedDoc.text, parsedDoc.links);
+  // Stages 2–5: Section detection, extraction, normalization, validation
+  const { profile, validation, detectedHeadings } = runExtractionPipeline(
+    parsedDoc.text,
+    parsedDoc.links,
+    onProgress,
+  );
 
   onProgress?.({ percent: 100, stage: 'Extraction complete.' });
 
@@ -97,8 +126,10 @@ export async function parseResumeFile(file, onProgress) {
     fileSize: file.size,
     pageCount: parsedDoc.pageCount,
     profile,
+    validation,
     stats: {
       extractedFieldCount,
+      sectionHeadingCount: detectedHeadings.length,
       linkCount: parsedDoc.links.length,
     },
   };
@@ -122,7 +153,7 @@ function countExtractedFields(profile) {
     if (profile[key]) count += 1;
   }
   if (profile.education.length > 0) count += 1;
-  if (Object.values(profile.skills).some((items) => items.length > 0)) count += 1;
+  if (Object.values(profile.skills || {}).some((items) => items.length > 0)) count += 1;
   if (profile.workExperience.length > 0) count += 1;
   if (profile.projects.length > 0) count += 1;
   if (profile.certifications.length > 0) count += 1;

@@ -4,6 +4,9 @@
  * Manages the user's reusable job application profile locally using
  * chrome.storage.local (with a localStorage fallback only when running
  * outside the Chrome extension context, e.g. Vite browser preview).
+ *
+ * Includes seamless migration from legacy ApplyMate profile entries so
+ * previously saved records are preserved without data loss.
  * Never logs personal or resume data.
  */
 
@@ -26,11 +29,16 @@ export const PROFILE_SCHEMA_FIELDS = [
 
 export const SKILL_CATEGORIES = [
   { key: 'languages', label: 'Programming Languages' },
+  { key: 'frontend', label: 'Frontend Technologies' },
+  { key: 'backend', label: 'Backend Technologies' },
   { key: 'frameworks', label: 'Frameworks' },
   { key: 'libraries', label: 'Libraries' },
   { key: 'databases', label: 'Databases' },
-  { key: 'tools', label: 'Development Tools' },
-  { key: 'other', label: 'Other Technical Skills' },
+  { key: 'orm', label: 'ORM' },
+  { key: 'tools', label: 'Developer Tools' },
+  { key: 'aiFrameworks', label: 'AI Frameworks' },
+  { key: 'concepts', label: 'Technical Concepts' },
+  { key: 'other', label: 'Other / Uncategorized Skills' },
 ];
 
 export const PERSONAL_FIELDS = [
@@ -52,11 +60,16 @@ export const FIELD_LABELS = {
   githubUrl: 'GitHub URL',
   portfolioUrl: 'Portfolio URL',
   'skills.languages': 'Programming Languages',
+  'skills.frontend': 'Frontend Technologies',
+  'skills.backend': 'Backend Technologies',
   'skills.frameworks': 'Frameworks',
   'skills.libraries': 'Libraries',
   'skills.databases': 'Databases',
-  'skills.tools': 'Development Tools',
-  'skills.other': 'Other Technical Skills',
+  'skills.orm': 'ORM',
+  'skills.tools': 'Developer Tools',
+  'skills.aiFrameworks': 'AI Frameworks',
+  'skills.concepts': 'Technical Concepts',
+  'skills.other': 'Other / Uncategorized Skills',
   education: 'Education',
   workExperience: 'Work Experience',
   projects: 'Projects',
@@ -64,6 +77,25 @@ export const FIELD_LABELS = {
 };
 
 export const MERGEABLE_FIELD_KEYS = Object.keys(FIELD_LABELS);
+
+/**
+ * Create a blank skills object containing all supported categories.
+ */
+export function createEmptySkills() {
+  return {
+    languages: [],
+    frontend: [],
+    backend: [],
+    frameworks: [],
+    libraries: [],
+    databases: [],
+    orm: [],
+    tools: [],
+    aiFrameworks: [],
+    concepts: [],
+    other: [],
+  };
+}
 
 /**
  * Create a blank profile with the canonical ApplyMate schema.
@@ -78,14 +110,7 @@ export function createEmptyProfile() {
     githubUrl: '',
     portfolioUrl: '',
     education: [],
-    skills: {
-      languages: [],
-      frameworks: [],
-      libraries: [],
-      databases: [],
-      tools: [],
-      other: [],
-    },
+    skills: createEmptySkills(),
     workExperience: [],
     projects: [],
     certifications: [],
@@ -109,37 +134,66 @@ function cleanStringArray(value) {
   return result;
 }
 
+function splitLegacyRange(rangeText) {
+  const cleaned = String(rangeText ?? '').trim();
+  if (!cleaned) return { start: '', end: '' };
+  const parts = cleaned.split(/\s*(?:[-–—]|\bto\b)\s*/i).map((p) => p.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    return { start: parts[0], end: parts.slice(1).join(' ') };
+  }
+  return { start: '', end: parts[0] || '' };
+}
+
 function normalizeEducation(value) {
   if (!Array.isArray(value)) return [];
   return value
-    .map((entry) => ({
-      institution: String(entry?.institution ?? '').trim(),
-      degree: String(entry?.degree ?? '').trim(),
-      branch: String(entry?.branch ?? '').trim(),
-      graduationYear: String(entry?.graduationYear ?? '').trim(),
-      score: String(entry?.score ?? '').trim(),
-    }))
+    .map((entry) => {
+      const legacyRange = splitLegacyRange(entry?.graduationYear);
+      return {
+        degree: String(entry?.degree ?? '').trim(),
+        specialization: String(entry?.specialization ?? entry?.branch ?? '').trim(),
+        institution: String(entry?.institution ?? '').trim(),
+        startYear: String(entry?.startYear ?? legacyRange.start).trim(),
+        endYear: String(entry?.endYear ?? legacyRange.end).trim(),
+        cgpa: String(entry?.cgpa ?? entry?.score ?? '').trim(),
+      };
+    })
     .filter(
       (entry) =>
-        entry.institution || entry.degree || entry.branch || entry.graduationYear || entry.score,
+        entry.degree ||
+        entry.specialization ||
+        entry.institution ||
+        entry.startYear ||
+        entry.endYear ||
+        entry.cgpa,
     );
 }
 
 function normalizeExperience(value) {
   if (!Array.isArray(value)) return [];
   return value
-    .map((entry) => ({
-      company: String(entry?.company ?? '').trim(),
-      title: String(entry?.title ?? '').trim(),
-      duration: String(entry?.duration ?? '').trim(),
-      responsibilities: cleanStringArray(entry?.responsibilities),
-      achievements: cleanStringArray(entry?.achievements),
-    }))
+    .map((entry) => {
+      const legacyRange = splitLegacyRange(entry?.duration);
+      const jobTitle = String(entry?.jobTitle ?? entry?.title ?? '').trim();
+      return {
+        jobTitle,
+        company: String(entry?.company ?? '').trim(),
+        employmentType: String(entry?.employmentType ?? '').trim(),
+        location: String(entry?.location ?? '').trim(),
+        startDate: String(entry?.startDate ?? legacyRange.start).trim(),
+        endDate: String(entry?.endDate ?? legacyRange.end).trim(),
+        responsibilities: cleanStringArray(entry?.responsibilities),
+        achievements: cleanStringArray(entry?.achievements),
+      };
+    })
     .filter(
       (entry) =>
+        entry.jobTitle ||
         entry.company ||
-        entry.title ||
-        entry.duration ||
+        entry.employmentType ||
+        entry.location ||
+        entry.startDate ||
+        entry.endDate ||
         entry.responsibilities.length > 0 ||
         entry.achievements.length > 0,
     );
@@ -149,19 +203,19 @@ function normalizeProjects(value) {
   if (!Array.isArray(value)) return [];
   return value
     .map((entry) => ({
-      name: String(entry?.name ?? '').trim(),
+      projectName: String(entry?.projectName ?? entry?.name ?? '').trim(),
       description: String(entry?.description ?? '').trim(),
       technologies: cleanStringArray(entry?.technologies),
-      url: String(entry?.url ?? '').trim(),
       contributions: cleanStringArray(entry?.contributions),
+      projectUrl: String(entry?.projectUrl ?? entry?.url ?? '').trim(),
     }))
     .filter(
       (entry) =>
-        entry.name ||
+        entry.projectName ||
         entry.description ||
         entry.technologies.length > 0 ||
-        entry.url ||
-        entry.contributions.length > 0,
+        entry.contributions.length > 0 ||
+        entry.projectUrl,
     );
 }
 
@@ -169,11 +223,11 @@ function normalizeCertifications(value) {
   if (!Array.isArray(value)) return [];
   return value
     .map((entry) => ({
-      name: String(entry?.name ?? '').trim(),
-      issuer: String(entry?.issuer ?? '').trim(),
-      date: String(entry?.date ?? '').trim(),
+      certificationName: String(entry?.certificationName ?? entry?.name ?? '').trim(),
+      issuingOrganization: String(entry?.issuingOrganization ?? entry?.issuer ?? '').trim(),
+      completionDate: String(entry?.completionDate ?? entry?.date ?? '').trim(),
     }))
-    .filter((entry) => entry.name || entry.issuer || entry.date);
+    .filter((entry) => entry.certificationName || entry.issuingOrganization || entry.completionDate);
 }
 
 /**
@@ -185,7 +239,7 @@ export function normalizeProfile(rawProfile) {
     return empty;
   }
 
-  const skills = { ...empty.skills };
+  const skills = createEmptySkills();
   if (rawProfile.skills && typeof rawProfile.skills === 'object' && !Array.isArray(rawProfile.skills)) {
     for (const { key } of SKILL_CATEGORIES) {
       skills[key] = cleanStringArray(rawProfile.skills[key]);
@@ -273,25 +327,37 @@ export function formatFieldPreview(fieldKey, value) {
   if (fieldKey.startsWith('skills.')) return value.join(', ');
   if (fieldKey === 'education') {
     return value
-      .map((e) => [e.degree, e.branch, e.institution, e.graduationYear].filter(Boolean).join(' • '))
+      .map((e) => {
+        const years = [e.startYear, e.endYear].filter(Boolean).join('–');
+        return [e.degree, e.specialization, e.institution, years, e.cgpa]
+          .filter(Boolean)
+          .join(' • ');
+      })
       .filter(Boolean)
       .join(' | ');
   }
   if (fieldKey === 'workExperience') {
     return value
-      .map((e) => [e.title, e.company, e.duration].filter(Boolean).join(' @ '))
+      .map((e) => {
+        const dates = [e.startDate, e.endDate].filter(Boolean).join('–');
+        return [e.jobTitle, e.company, e.location, dates].filter(Boolean).join(' • ');
+      })
       .filter(Boolean)
       .join(' | ');
   }
   if (fieldKey === 'projects') {
     return value
-      .map((p) => p.name || p.description.slice(0, 40))
+      .map((p) => p.projectName || p.description.slice(0, 48))
       .filter(Boolean)
       .join(' | ');
   }
   if (fieldKey === 'certifications') {
     return value
-      .map((c) => [c.name, c.issuer, c.date].filter(Boolean).join(' — '))
+      .map((c) =>
+        [c.certificationName, c.issuingOrganization, c.completionDate]
+          .filter(Boolean)
+          .join(' — '),
+      )
       .filter(Boolean)
       .join(' | ');
   }
